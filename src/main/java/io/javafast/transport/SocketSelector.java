@@ -12,6 +12,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -36,13 +37,13 @@ final class SocketSelector implements Runnable {
     private static final int TIMEOUT_WHEEL_SIZE = 64;
     private static final long TIMEOUT_TICK_NANOS = TimeUnit.SECONDS.toNanos(1);
 
-    private final SelectorMetrics metrics = SelectorMetrics.create();
     private final Selector selector;
     private final TransportBuffer transportBuffer;
     private final Supplier<ProtocolHandler> protocolHandlerSupplier;
     private final RequestDispatcher requestDispatcher;
 
-    private final WorkerPool workerPool = new WorkerPool(DISPATCHER_POOL_SIZE, this.metrics);
+    final SelectorMetrics metrics = SelectorMetrics.create();
+    private final WorkerPool workerPool = new WorkerPool(DISPATCHER_POOL_SIZE, this);
     private final ReadTimeoutWheel readTimeoutWheel = new ReadTimeoutWheel(TIMEOUT_WHEEL_SIZE, TIMEOUT_TICK_NANOS, System.nanoTime());
     private final List<SocketConnection> connections = new ArrayList<>();
     private final Queue<SocketChannel> registrations = new ConcurrentLinkedQueue<>();
@@ -54,6 +55,16 @@ final class SocketSelector implements Runnable {
 
     private final AtomicBoolean wakeupPending = new AtomicBoolean();
     private volatile boolean running = true;
+
+    class SelectedKeyConsumer implements Consumer<SelectionKey> {
+
+        private long loopStart;
+
+        @Override
+        public void accept(SelectionKey key) {
+            processSelectedKey(key, this.loopStart);
+        }
+    }
 
     SocketSelector(Selector selector, TransportBuffer transportBuffer, Supplier<ProtocolHandler> protocolHandlerFactory, RequestDispatcher requestDispatcher) {
         this.selector = selector;
@@ -115,8 +126,11 @@ final class SocketSelector implements Runnable {
             long now = System.nanoTime();
             long nextTimeoutScan = now + TIMEOUT_SCAN_INTERVAL_NANOS;
             this.metrics.startReporting(now);
+
+            final SelectedKeyConsumer keyConsumer = new SelectedKeyConsumer(); // re-use the same consumer
             while (this.running && !Thread.currentThread().isInterrupted()) {
                 final long loopStart = System.nanoTime();
+                keyConsumer.loopStart = loopStart;
                 now = loopStart;
                 registerPendingConnections(now);
                 processErrors();
@@ -126,10 +140,10 @@ final class SocketSelector implements Runnable {
                 final long timeout = computeSelectTimeout(now, nextTimeoutScan);
                 final long start = this.metrics.start();
                 if (timeout == 0) {
-                    keysConsumed = this.selector.selectNow(key -> processSelectedKey(key, loopStart));
+                    keysConsumed = this.selector.selectNow(keyConsumer);
                     this.metrics.selectNowFinished(start);
                 } else {
-                    keysConsumed = this.selector.select(key -> processSelectedKey(key, loopStart), timeout);
+                    keysConsumed = this.selector.select(keyConsumer, timeout);
                     this.metrics.selectFinished(start);
                 }
                 this.metrics.incrementSelectedKeysCount(keysConsumed);
@@ -249,7 +263,7 @@ final class SocketSelector implements Runnable {
                 }
                 this.metrics.incrementReadRequests();
                 start = this.metrics.start();
-                dispatch(conn);
+                this.workerPool.submit(conn); // send ready connection to dispatch in VT worker pool
                 requests++;
                 this.metrics.dispatchFinished(start);
             }
@@ -303,34 +317,33 @@ final class SocketSelector implements Runnable {
         enqueueWritable(conn);
     }
 
-    private void dispatch(SocketConnection conn) {
-        final long sequence = conn.publishedSequence;
-        final TransportBuffer.Writer writer = conn.published;
-        this.workerPool.submit(() -> {
-            boolean responseReady = false;
-            boolean connectionClose = false;
-            try {
-                // TransportBuffer ownership has now been transferred to the request processor
-                this.requestDispatcher.dispatch(writer);
-                responseReady = true;
-            } catch (Throwable e) {
-                log.log(Level.SEVERE, e.getMessage(), e);
-                responseReady = writeInternalServerError(writer);
-                connectionClose = responseReady;
-            } finally {
-                if (responseReady) {
-                    if (conn.responseBuffer.update(sequence, ResponseBuffer.SlotState.READY, connectionClose)) {
-                        if (enqueueWritable(conn)) {
-                            signalSelector();
-                        }
+    /**
+     * Called in WorkerPool
+     */
+    void dispatch(long sequence, TransportBuffer.Writer writer, SocketConnection conn) {
+        boolean responseReady = false;
+        boolean connectionClose = false;
+        try {
+            // TransportBuffer ownership has now been transferred to the request processor
+            this.requestDispatcher.dispatch(writer);
+            responseReady = true;
+        } catch (Throwable e) {
+            log.log(Level.SEVERE, e.getMessage(), e);
+            responseReady = writeInternalServerError(writer);
+            connectionClose = responseReady;
+        } finally {
+            if (responseReady) {
+                if (conn.responseBuffer.update(sequence, ResponseBuffer.SlotState.READY, connectionClose)) {
+                    if (enqueueWritable(conn)) {
+                        signalSelector();
                     }
-                } else { // enqueue for errors so selector can close connection later
-                    conn.responseBuffer.abort(sequence); // releases writer internally
-                    this.errors.offer(conn);
-                    signalSelector();
                 }
+            } else { // enqueue for errors so selector can close connection later
+                conn.responseBuffer.abort(sequence); // releases writer internally
+                this.errors.offer(conn);
+                signalSelector();
             }
-        });
+        }
     }
 
     private static boolean writeInternalServerError(TransportBuffer.Writer writer) {
