@@ -225,6 +225,14 @@ trait TestUtils implements Logger {
         )
     }
 
+    HttpResponse<String> get(String url, Map<String, String> headers, int port = 8000) {
+        def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}${url}")).GET()
+        headers.each { key, value ->
+            request.header(key, value)
+        }
+        return client().send(request.build(), HttpResponse.BodyHandlers.ofString())
+    }
+
     HttpResponse<Object> head(String url, int port = 8000) {
         return client().send(
           HttpRequest.newBuilder(URI.create("http://localhost:${port}${url}")).HEAD().build(),
@@ -237,6 +245,14 @@ trait TestUtils implements Logger {
           HttpRequest.newBuilder(URI.create("http://localhost:${port}${url}")).POST(HttpRequest.BodyPublishers.ofString(body)).build(),
           HttpResponse.BodyHandlers.ofString()
         )
+    }
+
+    HttpResponse<String> post(String url, String body, Map<String, String> headers, int port = 8000) {
+        def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}${url}")).POST(HttpRequest.BodyPublishers.ofString(body))
+        headers.each { key, value ->
+            request.header(key, value)
+        }
+        return client().send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
 }

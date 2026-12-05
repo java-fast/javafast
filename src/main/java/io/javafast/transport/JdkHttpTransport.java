@@ -42,7 +42,8 @@ public final class JdkHttpTransport implements Transport {
                     Selector.open(),
                     this.transportBuffer,
                     HttpProtocolHandler::new,
-                    new DefaultHttpRequestDispatcher(this.requestContextPool, this.runtime.routing(), this.runtime.appData()) // instance per selector thread
+                    new DefaultHttpRequestDispatcher(this.requestContextPool, this.runtime.routing(), this.runtime.appData()), // instance per selector thread
+                    this.runtime.serverConfig().trustedProxies()
                 )
             );
             this.serverChannel = ServerSocketChannel.open();

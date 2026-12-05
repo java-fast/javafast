@@ -2,6 +2,6 @@ package io.javafast.transport;
 
 public interface RequestDispatcher {
 
-    void dispatch(TransportBuffer.Writer writer) throws Exception;
+    void dispatch(SocketInfo socket, TransportBuffer.Writer writer) throws Exception;
 
 }

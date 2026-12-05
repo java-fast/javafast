@@ -11,6 +11,7 @@ import java.lang.reflect.Type;
 import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -18,19 +19,39 @@ import java.util.stream.Stream;
  */
 public interface Context {
 
-    // Request metadata
+    /**
+     * content length of the request body
+     */
     int contentLength();
 
+    /**
+     * content type of the request
+     */
     String contentType();
 
+    /**
+     * HTTP method of the request
+     */
     HttpMethod method();
 
+    /**
+     * Path of the request
+     */
     String path();
 
+    /**
+     * port of the request, parsed from Host header, or 0 if not specified
+     */
     int port();
 
+    /**
+     * protocol of the request, e.g. "http" or "https"
+     */
     String protocol();
 
+    /**
+     * context path of the request, e.g. "/api" if the request is "/api/users/42"
+     */
     String contextPath();
 
     String userAgent();
@@ -45,7 +66,21 @@ public interface Context {
 
     String host();
 
+    /**
+     * Returns the IP address of the client.
+     * If the application is behind a proxy, this method considers headers like "X-Forwarded-For" to obtain the original client IP
+     */
     String ip();
+
+    /**
+     * Retrieves the IP address from the underlying transport layer, which may be influenced by proxies or load balancers
+     */
+    String remoteAddress();
+
+    /**
+     * Retrieves the port number from the underlying transport layer, which may be influenced by proxies or load balancers
+     */
+    int remotePort();
 
     String queryString();
 
@@ -105,7 +140,7 @@ public interface Context {
 
     <T> T attribute(String key);
 
-    <T> T attributeOrCompute(String key, java.util.function.Function<Context, T> callback);
+    <T> T attributeOrCompute(String key, Function<Context, T> callback);
 
     Map<String, Object> attributeMap();
 

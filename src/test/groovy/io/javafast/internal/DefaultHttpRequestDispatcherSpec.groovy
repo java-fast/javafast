@@ -4,10 +4,13 @@ import io.javafast.config.AppDataManager
 import io.javafast.http.HttpStatus
 import io.javafast.test.TestUtils
 import io.javafast.transport.HttpTestRequestEncoder
+import io.javafast.transport.SocketInfo
 import io.javafast.transport.TransportBuffer
 import spock.lang.Specification
 
 class DefaultHttpRequestDispatcherSpec extends Specification implements TestUtils {
+
+    final SocketInfo socket = new SocketInfo(InetSocketAddress.createUnresolved("unknown", 0), false)
 
     TransportBuffer buffer
     HttpTestRequestEncoder encoder
@@ -30,7 +33,7 @@ class DefaultHttpRequestDispatcherSpec extends Specification implements TestUtil
         def writer = this.encoder.encode(exchange, this.buffer)
 
         when:
-        executor.dispatch(writer)
+        executor.dispatch(socket, writer)
 
         then:
         verifyAll(requestPool.get()) {
@@ -55,7 +58,7 @@ class DefaultHttpRequestDispatcherSpec extends Specification implements TestUtil
         def writer = this.encoder.encode(exchange, this.buffer)
 
         when:
-        executor.dispatch(writer)
+        executor.dispatch(socket, writer)
 
         then:
         verifyAll(requestPool.get()) {
@@ -85,7 +88,7 @@ class DefaultHttpRequestDispatcherSpec extends Specification implements TestUtil
         def writer = this.encoder.encode(exchange, this.buffer)
 
         when:
-        executor.dispatch(writer)
+        executor.dispatch(socket, writer)
 
         then:
         verifyAll(requestPool.get()) {

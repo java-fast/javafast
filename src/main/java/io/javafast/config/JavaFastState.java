@@ -5,8 +5,6 @@ import io.javafast.json.JsonMapper;
 import io.javafast.plugin.Plugin;
 import io.javafast.runtime.ApplicationRuntime;
 
-import java.util.function.Consumer;
-
 public class JavaFastState implements ApplicationRuntime {
 
     // APP DATA - Per application key value store
@@ -14,6 +12,7 @@ public class JavaFastState implements ApplicationRuntime {
 
     // CORE CONFIGS - HTTP, routing, and transport
     public final HttpConfig http = new HttpConfig();
+    public final ServerConfigImpl server = new ServerConfigImpl();
     public final RouterConfig router = new RouterConfig();
     public final TransportFactoryConfig transport = new TransportFactoryConfig();
 
@@ -38,12 +37,18 @@ public class JavaFastState implements ApplicationRuntime {
     }
 
     @Override
+    public AppData appData() {
+        return this.appDataManager;
+    }
+
+    @Override
     public DefaultRouting routing() {
         return this.routes.routing;
     }
 
     @Override
-    public AppData appData() {
-        return this.appDataManager;
+    public ServerConfig serverConfig() {
+        return this.server;
     }
+
 }

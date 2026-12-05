@@ -3,6 +3,7 @@ package io.javafast.transport;
 import io.javafast.transport.metrics.SelectorMetrics;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.SocketChannel;
@@ -41,6 +42,7 @@ final class SocketSelector implements Runnable {
     private final TransportBuffer transportBuffer;
     private final Supplier<ProtocolHandler> protocolHandlerSupplier;
     private final RequestDispatcher requestDispatcher;
+    private final List<String> trustedProxies;
 
     final SelectorMetrics metrics = SelectorMetrics.create();
     private final WorkerPool workerPool = new WorkerPool(DISPATCHER_POOL_SIZE, this);
@@ -66,11 +68,12 @@ final class SocketSelector implements Runnable {
         }
     }
 
-    SocketSelector(Selector selector, TransportBuffer transportBuffer, Supplier<ProtocolHandler> protocolHandlerFactory, RequestDispatcher requestDispatcher) {
+    SocketSelector(Selector selector, TransportBuffer transportBuffer, Supplier<ProtocolHandler> protocolHandlerFactory, RequestDispatcher requestDispatcher, List<String> trustedProxies) {
         this.selector = selector;
         this.transportBuffer = transportBuffer;
         this.protocolHandlerSupplier = protocolHandlerFactory;
         this.requestDispatcher = requestDispatcher;
+        this.trustedProxies = trustedProxies;
     }
 
     private static void enableWrite(SocketConnection conn) {
@@ -172,7 +175,9 @@ final class SocketSelector implements Runnable {
         SocketChannel socket;
         while ((socket = this.registrations.poll()) != null) {
             final SelectionKey key = socket.register(this.selector, SelectionKey.OP_READ, null);
-            final SocketConnection conn = new SocketConnection(key, socket, this.protocolHandlerSupplier.get(), this.readTimeoutWheel, now);
+            final InetSocketAddress socketAddress = (InetSocketAddress) socket.socket().getRemoteSocketAddress();
+            final boolean trustedProxy = this.trustedProxies.contains(socketAddress.getAddress().getHostAddress());
+            final SocketConnection conn = new SocketConnection(key, socket, new SocketInfo(socketAddress, trustedProxy), this.protocolHandlerSupplier.get(), this.readTimeoutWheel, now);
             conn.index = this.connections.size();
             key.attach(conn);
             this.connections.add(conn);
@@ -325,7 +330,7 @@ final class SocketSelector implements Runnable {
         boolean connectionClose = false;
         try {
             // TransportBuffer ownership has now been transferred to the request processor
-            this.requestDispatcher.dispatch(writer);
+            this.requestDispatcher.dispatch(conn.socketInfo, writer);
             responseReady = true;
         } catch (Throwable e) {
             log.log(Level.SEVERE, e.getMessage(), e);

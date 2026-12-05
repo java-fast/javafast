@@ -10,7 +10,7 @@ class HostValidatorSpec extends Specification implements TestUtils {
     @Unroll
     def "accepts valid Host value: '#host'"() {
         expect:
-        HostValidator.isValidHost(byteString(host))
+        HostValidator.isValidHost(byteString(host)) > -1
 
         where:
         host << [
@@ -42,7 +42,7 @@ class HostValidatorSpec extends Specification implements TestUtils {
     @Unroll
     def "rejects invalid Host value: '#host'"() {
         expect:
-        !HostValidator.isValidHost(byteString(host))
+        HostValidator.isValidHost(byteString(host)) == -1
 
         where:
         host << [

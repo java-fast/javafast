@@ -3,7 +3,6 @@ package io.javafast
 import io.javafast.config.KeyAlreadyExistsException
 import io.javafast.http.HttpStatus
 import io.javafast.test.TestUtils
-import io.javafast.transport.JdkTestTransport
 import spock.lang.Specification
 
 class AppDataSpec extends Specification implements TestUtils {
@@ -11,7 +10,6 @@ class AppDataSpec extends Specification implements TestUtils {
     def 'register throws if key already exists' () {
         when:
         JavaFast.create {
-            it.transport.factory(JdkTestTransport::new)
             it.appData('answer', 42)
             it.appData('answer', 43)
         }

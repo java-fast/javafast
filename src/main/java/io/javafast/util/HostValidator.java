@@ -63,9 +63,15 @@ public class HostValidator {
         return compressionPosition >= 0 ? groups < 8 : groups == 8;
     }
 
-    public static boolean isValidHost(ByteString host) {
+    /**
+     * Validates the given host string and returns the port number if specified.
+     *
+     * @param host the host string to validate
+     * @return Returns 0 if no port is specified, or -1 if the host is invalid
+     */
+    public static int isValidHost(ByteString host) {
         final int length = host.length();
-        if (length == 0) return false;
+        if (length == 0) return -1;
 
         int portStart = -1;
         if (host.byteAt(0) == '[') { // IPv6 literal: [::1] or [::1]:8080
@@ -77,17 +83,17 @@ public class HostValidator {
                 }
             }
             if (closingBracket < 0 || closingBracket == 1) {
-                return false;
+                return -1;
             }
             // IPv6 parsing must validate the literal itself.
             if (!HostValidator.isValidIpv6Literal(host, 1, closingBracket - 1)) {
-                return false;
+                return -1;
             }
             if (closingBracket + 1 == length) {
-                return true;
+                return 0;
             }
             if (host.byteAt(closingBracket + 1) != ':') {
-                return false;
+                return -1;
             }
             portStart = closingBracket + 2;
         } else { // IPv4 or domain name
@@ -96,41 +102,42 @@ public class HostValidator {
                 final int c = host.byteAt(i) & 0xFF;
                 if (c == ':') {
                     if (colon >= 0) {
-                        return false; // multiple ports
+                        return -1; // multiple ports
                     }
                     colon = i;
                     continue;
                 }
                 if (!HostValidator.isValidRegNameChar(c)) {
-                    return false;
+                    return -1;
                 }
             }
             if (colon >= 0) {
                 portStart = colon + 1;
                 if (colon == 0) {
-                    return false;
+                    return -1;
                 }
             }
         }
 
         if (portStart >= 0) {
             if (portStart >= length) {
-                return false; // empty port
+                return -1; // empty port
             }
             int port = 0;
             for (int i = portStart; i < length; i++) {
                 final int c = host.byteAt(i) & 0xFF;
                 if (c < '0' || c > '9') {
-                    return false;
+                    return -1;
                 }
                 port = port * 10 + (c - '0');
                 if (port > 65535) {
-                    return false;
+                    return -1;
                 }
             }
+            return port;
         }
 
-        return true;
+        return 0; // no port specified
     }
 
 }

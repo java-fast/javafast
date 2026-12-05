@@ -16,6 +16,7 @@ public class JavaFastConfig implements Lazy {
 
     // CORE CONFIGS - HTTP, routing, transport
     public final HttpConfig http;
+    public final ServerConfigImpl server;
     public final RouterConfig router;
     public final TransportFactoryConfig transport;
 
@@ -33,6 +34,7 @@ public class JavaFastConfig implements Lazy {
     public JavaFastConfig(JavaFastState state) {
         this.appDataManager = state.appDataManager;
         this.http = state.http;
+        this.server = state.server;
         this.router = state.router;
         this.transport = state.transport;
         this.routes = state.routes;

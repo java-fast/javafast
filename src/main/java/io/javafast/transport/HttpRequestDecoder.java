@@ -168,6 +168,7 @@ public class HttpRequestDecoder {
     private int headersCount;
 
     private final ByteString host = new ByteString(32);
+    private int port; // parsed from Host header
     private int contentLength; // due to MAX_REQUEST_SIZE check int is enough
     private boolean chunked;
     private boolean keepAlive;
@@ -273,7 +274,8 @@ public class HttpRequestDecoder {
         }
         this.host.reset(this.reader, valueStart, valueLength);
         this.host.trim();
-        if (!HostValidator.isValidHost(this.host)) {
+        this.port = HostValidator.isValidHost(this.host);
+        if (this.port == -1) {
             throw HttpRequestException.MALFORMED;
         }
         this.reader.skip(valueLength + 2); // + CRLF
@@ -487,6 +489,14 @@ public class HttpRequestDecoder {
             }
         }
         return null;
+    }
+
+    public String getHost() {
+        return this.host.toString();
+    }
+
+    public int getPort() {
+        return this.port;
     }
 
     public int getContentLength() {

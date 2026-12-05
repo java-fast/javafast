@@ -22,5 +22,7 @@ public final class Header {
     public static final String USER_AGENT = "User-Agent";
     public static final String REFERER = "Referer";
     public static final String LOCATION = "Location";
+    public static final String X_FORWARDED_FOR = "X-Forwarded-For";
+
 
 }

@@ -3,6 +3,7 @@ package io.javafast.internal;
 import io.javafast.config.AppData;
 import io.javafast.http.HttpStatus;
 import io.javafast.transport.RequestDispatcher;
+import io.javafast.transport.SocketInfo;
 import io.javafast.transport.TransportBuffer;
 
 import java.util.logging.Level;
@@ -19,21 +20,21 @@ public final class DefaultHttpRequestDispatcher implements RequestDispatcher {
     private static final Logger log = Logger.getLogger(DefaultHttpRequestDispatcher.class.getName());
 
     private final RequestContextPool pool;
-    private final DefaultRouting routing;
     private final AppData appData;
+    private final DefaultRouting routing;
 
     public DefaultHttpRequestDispatcher(RequestContextPool pool, DefaultRouting routing, AppData appData) {
         this.pool = pool;
-        this.routing = routing;
         this.appData = appData;
+        this.routing = routing;
     }
 
     @Override
-    public void dispatch(TransportBuffer.Writer writer) throws Exception {
+    public void dispatch(SocketInfo socket, TransportBuffer.Writer writer) throws Exception {
         final RequestContext context = this.pool.get();
         try {
             try {
-                context.reset(writer, this.appData, this.routing.contextPath); // to handle http decoder exceptions
+                context.reset(socket, writer, this.appData, this.routing.contextPath); // to handle http decoder exceptions
                 this.routing.handle(context);
             } catch (Exception e) {
                 if (!this.routing.handleException(context, e)) {

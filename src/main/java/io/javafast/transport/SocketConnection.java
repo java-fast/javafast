@@ -1,6 +1,7 @@
 package io.javafast.transport;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.nio.BufferOverflowException;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.SocketChannel;
@@ -21,6 +22,7 @@ final class SocketConnection {
     private final ReadTimeoutWheel readTimeoutWheel;
     final SelectionKey key;
     final ResponseBuffer responseBuffer = ResponseBuffer.create(Integer.getInteger("javafast.socket.response.buffer.size", 32));
+    final SocketInfo socketInfo;
 
     private TransportBuffer.Writer writer; // current writer
 
@@ -48,12 +50,13 @@ final class SocketConnection {
     // instrumentation fields
     int readBytesThisCall;
 
-    SocketConnection(SelectionKey key, SocketChannel channel, ProtocolHandler protocolHandler, ReadTimeoutWheel readTimeoutWheel, long now) {
+    SocketConnection(SelectionKey key, SocketChannel channel, SocketInfo socketInfo, ProtocolHandler protocolHandler, ReadTimeoutWheel readTimeoutWheel, long now) {
         this.key = key;
         this.channel = channel;
         this.protocolHandler = protocolHandler;
         this.readTimeoutWheel = readTimeoutWheel;
         this.lastReadNanos = now;
+        this.socketInfo = socketInfo;
     }
 
     private int pendingBytes;

@@ -5,6 +5,7 @@ import io.javafast.http.*;
 import io.javafast.json.JsonMapper;
 import io.javafast.plugin.ContextPlugin;
 import io.javafast.transport.HttpRequestDecoder;
+import io.javafast.transport.SocketInfo;
 import io.javafast.transport.TransportBuffer;
 import io.javafast.validation.BodyValidator;
 import io.javafast.validation.Validator;
@@ -14,7 +15,10 @@ import java.io.OutputStream;
 import java.lang.reflect.Type;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -33,6 +37,7 @@ final class RequestContext implements Context {
 
     private final HttpRequestDecoder decoder = new HttpRequestDecoder();
 
+    private SocketInfo socket;
     private TransportBuffer.Writer writer;
     private TransportBuffer.Reader reader;
 
@@ -42,6 +47,7 @@ final class RequestContext implements Context {
     private AppData appData;
     private String contextPath;
 
+    private String ip;
     private HttpMethod method;
     private String path;
     private String queryString;
@@ -80,7 +86,8 @@ final class RequestContext implements Context {
         return this.requestHeaders.toMap();
     }
 
-    void reset(TransportBuffer.Writer writer, AppData appData, String contextPath) {
+    void reset(SocketInfo socket, TransportBuffer.Writer writer, AppData appData, String contextPath) {
+        this.socket = socket;
         this.writer = writer;
         this.reader = writer.reader();
         this.appData = appData;
@@ -89,6 +96,7 @@ final class RequestContext implements Context {
         this.writingResponse = false;
         this.skipRemainingHandlers = false;
 
+        this.ip = null;
         this.method = null;
         this.path = null;
         this.queryString = null;
@@ -110,7 +118,7 @@ final class RequestContext implements Context {
 
     @Override
     public String contentType() {
-        return "";
+        return header(Header.CONTENT_TYPE);
     }
 
     @Override
@@ -136,12 +144,13 @@ final class RequestContext implements Context {
 
     @Override
     public int port() {
-        return 0;
+        return this.decoder.getPort();
     }
 
     @Override
     public String protocol() {
-        return "";
+        // TODO refactor when we support HTTP/2 or other protocols
+        return "HTTP/1.1";
     }
 
     @Override
@@ -161,29 +170,45 @@ final class RequestContext implements Context {
 
     @Override
     public String url() {
-        // TODO optimize
-        return "http://" + header("Host") + "/" + path();
+        return scheme() + "://" + host() + "/" + path();
     }
 
     @Override
     public String fullUrl() {
-        // TODO optimize
-        return "http://" + header("Host") + "/" + path() + "?" + queryString();
+        return scheme() + "://" + host() + "/" + path() + "?" + queryString();
     }
 
     @Override
     public String scheme() {
-        return "";
+        // TODO refactor based on TLS or not, and maybe based on X-Forwarded-Proto header
+        return "http";
     }
 
     @Override
     public String host() {
-        return "";
+        return this.decoder.getHost();
     }
 
     @Override
     public String ip() {
-        return "";
+        if (this.ip == null) {
+            if (this.socket.trustedProxy()) { // check proxy headers first
+                this.ip = header(Header.X_FORWARDED_FOR);
+            } else {
+                this.ip = this.socket.remoteAddress().getAddress().getHostAddress();
+            }
+        }
+        return this.ip;
+    }
+
+    @Override
+    public String remoteAddress() {
+        return this.socket.remoteAddress().getAddress().getHostAddress();
+    }
+
+    @Override
+    public int remotePort() {
+        return this.socket.remoteAddress().getPort();
     }
 
     @Override
